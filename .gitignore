@@ -1,0 +1,16 @@
+# Environment / secrets
+backend/.env
+
+# Python
+backend/venv/
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Vector store persistence & runtime uploads
+backend/chroma_store/
+backend/data/uploads/
+
+# OS / editor
+.DS_Store
+.vscode/

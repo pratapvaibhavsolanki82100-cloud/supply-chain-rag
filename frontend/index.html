@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Docket — Supply Chain RAG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1b2a3d;
+    --ink-soft:#2c3e54;
+    --paper:#f6f1e4;
+    --paper-dim:#ece4cf;
+    --line:#cbbfa0;
+    --rust:#b5482f;
+    --rust-dim:#8f3a26;
+    --ledger:#3f6b5e;
+    --ledger-dim:#2e5147;
+    --ok:#3f6b5e;
+    --text-on-ink:#eee6d3;
+    --muted:#7c8aa0;
+    --radius:3px;
+    --serif:'Source Serif 4', Georgia, serif;
+    --sans:'Inter', -apple-system, sans-serif;
+    --mono:'IBM Plex Mono', monospace;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:var(--sans);background:var(--ink);color:var(--text-on-ink);}
+  ::selection{background:var(--rust);color:var(--paper);}
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:18px 28px;border-bottom:1px solid rgba(238,230,211,0.12);
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;}
+  .brand .mark{
+    font-family:var(--serif);font-weight:700;font-size:22px;letter-spacing:0.5px;
+    color:var(--paper);
+  }
+  .brand .sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;}
+  .status-pill{
+    display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
+    color:var(--muted);border:1px solid rgba(238,230,211,0.15);padding:6px 12px;border-radius:20px;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:background .3s;}
+  .dot.live{background:var(--ledger);box-shadow:0 0 6px var(--ledger);}
+
+  /* ---------- Layout ---------- */
+  .layout{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 61px);}
+  @media (max-width: 900px){ .layout{grid-template-columns:1fr;} }
+
+  /* ---------- Sidebar: the cabinet ---------- */
+  .cabinet{
+    background:var(--ink-soft);border-right:1px solid rgba(238,230,211,0.1);
+    padding:24px 22px;display:flex;flex-direction:column;gap:22px;
+  }
+  .panel-title{
+    font-family:var(--mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;
+    color:var(--muted);margin:0 0 12px 0;display:flex;align-items:center;gap:8px;
+  }
+  .panel-title::after{content:"";flex:1;height:1px;background:rgba(238,230,211,0.12);}
+
+  .dropzone{
+    border:1.5px dashed rgba(238,230,211,0.3);border-radius:var(--radius);
+    padding:22px 16px;text-align:center;cursor:pointer;transition:.2s;
+    font-family:var(--sans);
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color:var(--rust);background:rgba(181,72,47,0.08);
+  }
+  .dropzone .icon{font-size:22px;margin-bottom:8px;display:block;}
+  .dropzone .main{font-size:13px;color:var(--text-on-ink);font-weight:500;}
+  .dropzone .hint{font-size:11px;color:var(--muted);margin-top:4px;}
+  input[type=file]{display:none;}
+
+  .filelist{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
+  .fileitem{
+    display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;
+    background:rgba(0,0,0,0.15);padding:7px 10px;border-radius:var(--radius);color:var(--paper-dim);
+    border-left:2px solid var(--rust);
+  }
+  .fileitem .x{margin-left:auto;cursor:pointer;color:var(--muted);}
+  .fileitem .x:hover{color:var(--rust);}
+
+  .btn{
+    font-family:var(--sans);font-weight:600;font-size:13px;border:none;border-radius:var(--radius);
+    padding:11px 16px;cursor:pointer;transition:.15s;letter-spacing:0.2px;
+  }
+  .btn-primary{background:var(--rust);color:var(--paper);width:100%;}
+  .btn-primary:hover:not(:disabled){background:var(--rust-dim);}
+  .btn-primary:disabled{opacity:0.4;cursor:not-allowed;}
+  .btn-ghost{
+    background:transparent;color:var(--muted);border:1px solid rgba(238,230,211,0.2);width:100%;
+    font-size:12px;padding:9px 14px;
+  }
+  .btn-ghost:hover{color:var(--text-on-ink);border-color:rgba(238,230,211,0.4);}
+
+  .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .stat-box{
+    background:rgba(0,0,0,0.15);border-radius:var(--radius);padding:12px;
+    border-top:2px solid var(--ledger);
+  }
+  .stat-box .num{font-family:var(--serif);font-size:22px;font-weight:700;color:var(--paper);}
+  .stat-box .lbl{font-family:var(--mono);font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-top:2px;}
+
+  .doctype-rows{display:flex;flex-direction:column;gap:6px;margin-top:10px;}
+  .doctype-row{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--paper-dim);}
+  .swatch{width:9px;height:9px;border-radius:2px;flex-shrink:0;}
+  .doctype-row .fill{flex:1;height:5px;background:rgba(0,0,0,0.25);border-radius:3px;overflow:hidden;}
+  .doctype-row .fill i{display:block;height:100%;}
+
+  .about-box{
+    font-size:12px;line-height:1.6;color:var(--muted);
+    background:rgba(0,0,0,0.12);padding:14px;border-radius:var(--radius);
+  }
+  .about-box b{color:var(--paper-dim);}
+
+  /* ---------- Main desk ---------- */
+  .desk{display:flex;flex-direction:column;height:calc(100vh - 61px);}
+  .desk-surface{
+    flex:1;overflow-y:auto;background:var(--paper);color:var(--ink);
+    padding:32px 40px;
+  }
+  @media (max-width: 700px){ .desk-surface{padding:20px 16px;} }
+
+  .empty-state{
+    height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;color:var(--ink-soft);opacity:0.55;gap:10px;
+  }
+  .empty-state .glyph{font-family:var(--serif);font-size:52px;font-weight:700;}
+  .empty-state p{font-family:var(--sans);font-size:14px;max-width:360px;margin:0;}
+
+  .thread{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:26px;}
+
+  .msg-q{
+    align-self:flex-end;max-width:82%;
+    background:var(--ink);color:var(--paper);
+    font-family:var(--sans);font-size:14.5px;line-height:1.55;
+    padding:13px 18px;border-radius:14px 14px 3px 14px;
+  }
+  .msg-a{
+    align-self:flex-start;max-width:100%;width:100%;
+    animation:rise .35s ease;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+  .answer-card{
+    background:#fffdf8;border:1px solid var(--line);border-radius:6px;
+    box-shadow:0 1px 0 rgba(27,42,61,0.04);
+  }
+  .answer-body{
+    padding:20px 22px 16px 22px;font-family:var(--serif);font-size:16px;line-height:1.7;color:var(--ink);
+    white-space:pre-wrap;
+  }
+  .answer-refusal{color:var(--rust-dim);font-style:italic;}
+
+  .sources-strip{
+    border-top:1px dashed var(--line);padding:14px 22px 18px 22px;
+  }
+  .sources-strip .lbl{
+    font-family:var(--mono);font-size:10.5px;letter-spacing:1px;text-transform:uppercase;
+    color:var(--muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;
+  }
+  .doctype-coverage{display:flex;gap:6px;margin-left:auto;}
+  .cov-chip{
+    font-family:var(--mono);font-size:9.5px;padding:2px 7px;border-radius:9px;
+    text-transform:uppercase;letter-spacing:0.5px;
+  }
+  .cov-review{background:rgba(63,107,94,0.15);color:var(--ledger-dim);}
+  .cov-policy{background:rgba(181,72,47,0.13);color:var(--rust-dim);}
+
+  .stamps{display:flex;flex-wrap:wrap;gap:8px;}
+  .stamp{
+    font-family:var(--mono);font-size:11px;padding:7px 10px;border-radius:3px;
+    border:1px solid;display:flex;flex-direction:column;gap:2px;min-width:150px;cursor:default;
+  }
+  .stamp.review{border-color:rgba(63,107,94,0.4);color:var(--ledger-dim);background:rgba(63,107,94,0.05);}
+  .stamp.policy{border-color:rgba(181,72,47,0.4);color:var(--rust-dim);background:rgba(181,72,47,0.05);}
+  .stamp.other{border-color:var(--line);color:var(--ink-soft);background:rgba(27,42,61,0.03);}
+  .stamp .top{display:flex;justify-content:space-between;font-weight:600;}
+  .stamp .snippet{font-family:var(--sans);font-size:10.5px;color:var(--ink-soft);opacity:0.75;line-height:1.4;}
+
+  .composer{
+    border-top:1px solid rgba(238,230,211,0.12);background:var(--ink);padding:18px 40px 22px 40px;
+  }
+  @media (max-width: 700px){ .composer{padding:14px 16px 18px 16px;} }
+  .composer-inner{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:flex-end;}
+  .composer textarea{
+    flex:1;resize:none;background:var(--ink-soft);border:1px solid rgba(238,230,211,0.15);
+    border-radius:8px;color:var(--text-on-ink);font-family:var(--sans);font-size:14px;
+    padding:12px 14px;line-height:1.5;max-height:120px;
+  }
+  .composer textarea:focus{outline:none;border-color:var(--rust);}
+  .composer textarea::placeholder{color:var(--muted);}
+  .send-btn{
+    background:var(--rust);color:var(--paper);border:none;border-radius:8px;
+    width:46px;height:46px;flex-shrink:0;cursor:pointer;font-size:17px;
+    display:flex;align-items:center;justify-content:center;transition:.15s;
+  }
+  .send-btn:hover:not(:disabled){background:var(--rust-dim);}
+  .send-btn:disabled{opacity:0.35;cursor:not-allowed;}
+  .composer-hint{
+    max-width:760px;margin:8px auto 0 auto;font-family:var(--mono);font-size:10.5px;color:var(--muted);
+    display:flex;justify-content:space-between;
+  }
+
+  .spinner{
+    width:15px;height:15px;border:2px solid rgba(246,241,228,0.25);border-top-color:var(--paper);
+    border-radius:50%;animation:spin .7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .loading-row{
+    display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;
+    color:var(--ink-soft);padding:16px 22px;
+  }
+  .loading-row .spinner{border-color:rgba(27,42,61,0.2);border-top-color:var(--ink);}
+
+  .toast{
+    position:fixed;bottom:20px;left:50%;transform:translateX(-50%);
+    background:var(--ink);color:var(--paper);border:1px solid var(--rust);
+    padding:11px 20px;border-radius:6px;font-family:var(--mono);font-size:12px;
+    box-shadow:0 6px 24px rgba(0,0,0,0.4);z-index:50;opacity:0;pointer-events:none;transition:.25s;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-6px);}
+
+  .kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--muted);padding:3px 0;}
+  .kv b{color:var(--paper-dim);font-weight:500;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="mark">The Docket</span>
+    <span class="sub">Supply Chain RAG</span>
+  </div>
+  <div class="status-pill">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">checking backend…</span>
+  </div>
+</div>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <aside class="cabinet">
+
+    <div>
+      <p class="panel-title">Intake</p>
+      <div class="dropzone" id="dropzone">
+        <span class="icon">&#128193;</span>
+        <div class="main">Drop PDFs here, or click to browse</div>
+        <div class="hint">Performance Review + Policy Handbook (or your own)</div>
+        <input type="file" id="fileInput" accept="application/pdf" multiple />
+      </div>
+      <div class="filelist" id="fileList"></div>
+      <div style="margin-top:12px; display:flex; flex-direction:column; gap:8px;">
+        <button class="btn btn-primary" id="indexBtn" disabled>Index documents</button>
+        <button class="btn btn-ghost" id="sampleBtn">Use bundled sample PDFs</button>
+      </div>
+    </div>
+
+    <div>
+      <p class="panel-title">Ledger</p>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="num" id="statChunks">0</div><div class="lbl">Chunks stored</div></div>
+        <div class="stat-box"><div class="num" id="statFiles">0</div><div class="lbl">Files indexed</div></div>
+      </div>
+      <div class="doctype-rows" id="doctypeRows"></div>
+      <button class="btn btn-ghost" id="clearBtn" style="margin-top:12px;">Clear collection</button>
+    </div>
+
+    <div style="margin-top:auto;">
+      <p class="panel-title">How this works</p>
+      <div class="about-box">
+        A question is embedded locally and matched against both filing cabinets —
+        <b>Review</b> and <b>Policy</b> — in one ChromaDB collection. If the first pass
+        only reaches one cabinet, retrieval tops up from the other before the
+        question ever reaches the model, so cross-document answers stay grounded.
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN DESK -->
+  <main class="desk">
+    <div class="desk-surface" id="deskSurface">
+      <div class="empty-state" id="emptyState">
+        <span class="glyph">§</span>
+        <p>Index the Performance Review and the Policy Handbook, then ask a question that needs both — a defect figure and the clause it triggers, for instance.</p>
+      </div>
+      <div class="thread" id="thread" style="display:none;"></div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-inner">
+        <textarea id="questionInput" rows="1" placeholder="Ask about suppliers, penalties, approvals, safety stock…" disabled></textarea>
+        <button class="send-btn" id="sendBtn" disabled title="Ask">&#10148;</button>
+      </div>
+      <div class="composer-hint">
+        <span id="composerHint">Index documents to begin</span>
+        <span id="topkHint">top_k = 6</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = (window.API_BASE_OVERRIDE) || "http://localhost:8000";
+
+const el = (id) => document.getElementById(id);
+const dropzone = el('dropzone'), fileInput = el('fileInput'), fileList = el('fileList');
+const indexBtn = el('indexBtn'), sampleBtn = el('sampleBtn'), clearBtn = el('clearBtn');
+const statChunks = el('statChunks'), statFiles = el('statFiles'), doctypeRows = el('doctypeRows');
+const statusDot = el('statusDot'), statusText = el('statusText');
+const emptyState = el('emptyState'), thread = el('thread'), deskSurface = el('deskSurface');
+const questionInput = el('questionInput'), sendBtn = el('sendBtn'), composerHint = el('composerHint');
+const toastEl = el('toast');
+
+let pendingFiles = [];
+let indexedChunkCount = 0;
+
+function toast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  setTimeout(()=> toastEl.classList.remove('show'), 2800);
+}
+
+function setStatus(ok, text){
+  statusDot.classList.toggle('live', ok);
+  statusText.textContent = text;
+}
+
+async function checkHealth(){
+  try{
+    const res = await fetch(`${API_BASE}/api/health`);
+    if(res.ok){ setStatus(true, 'backend connected'); return true; }
+    throw new Error();
+  }catch(e){
+    setStatus(false, 'backend unreachable — start it on :8000');
+    return false;
+  }
+}
+
+function renderFileList(){
+  fileList.innerHTML = '';
+  pendingFiles.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'fileitem';
+    row.innerHTML = `<span>&#128196;</span><span>${f.name}</span><span class="x" data-i="${i}">&times;</span>`;
+    fileList.appendChild(row);
+  });
+  indexBtn.disabled = pendingFiles.length === 0;
+  fileList.querySelectorAll('.x').forEach(x => {
+    x.onclick = () => { pendingFiles.splice(+x.dataset.i, 1); renderFileList(); };
+  });
+}
+
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => {
+  pendingFiles.push(...Array.from(e.target.files));
+  renderFileList();
+  fileInput.value = '';
+});
+['dragover','dragenter'].forEach(evt => dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(evt => dropzone.addEventListener(evt, (e)=>{ e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', (e) => {
+  const files = Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf');
+  pendingFiles.push(...files);
+  renderFileList();
+});
+
+async function refreshStats(){
+  try{
+    const res = await fetch(`${API_BASE}/api/stats`);
+    const data = await res.json();
+    indexedChunkCount = data.total_chunks || 0;
+    statChunks.textContent = data.total_chunks ?? 0;
+    statFiles.textContent = Object.keys(data.chunks_by_file || {}).length;
+
+    doctypeRows.innerHTML = '';
+    const colors = { review: 'var(--ledger)', policy: 'var(--rust)', other: 'var(--muted)' };
+    const total = data.total_chunks || 1;
+    Object.entries(data.chunks_by_doc_type || {}).forEach(([type, count]) => {
+      const pct = Math.round((count/total)*100);
+      const row = document.createElement('div');
+      row.className = 'doctype-row';
+      row.innerHTML = `
+        <span class="swatch" style="background:${colors[type]||colors.other}"></span>
+        <span style="width:52px;text-transform:capitalize;">${type}</span>
+        <span class="fill"><i style="width:${pct}%;background:${colors[type]||colors.other}"></i></span>
+        <span>${count}</span>`;
+      doctypeRows.appendChild(row);
+    });
+
+    const ready = indexedChunkCount > 0;
+    questionInput.disabled = !ready;
+    sendBtn.disabled = !ready;
+    composerHint.textContent = ready
+      ? `${indexedChunkCount} chunks ready · Enter to ask`
+      : 'Index documents to begin';
+  }catch(e){ /* backend not up yet */ }
+}
+
+indexBtn.addEventListener('click', async () => {
+  if(pendingFiles.length === 0) return;
+  indexBtn.disabled = true;
+  indexBtn.textContent = 'Indexing…';
+  const fd = new FormData();
+  pendingFiles.forEach(f => fd.append('files', f));
+  try{
+    const res = await fetch(`${API_BASE}/api/index`, { method:'POST', body: fd });
+    if(!res.ok){ const err = await res.json(); throw new Error(err.detail || 'Indexing failed'); }
+    const data = await res.json();
+    toast(`Indexed ${data.files_processed} file(s), ${data.total_chunks} chunks`);
+    pendingFiles = [];
+    renderFileList();
+    await refreshStats();
+  }catch(e){
+    toast('Error: ' + e.message);
+  }finally{
+    indexBtn.textContent = 'Index documents';
+    indexBtn.disabled = pendingFiles.length === 0;
+  }
+});
+
+sampleBtn.addEventListener('click', async () => {
+  sampleBtn.disabled = true;
+  sampleBtn.textContent = 'Indexing sample…';
+  try{
+    const res = await fetch(`${API_BASE}/api/index-sample`, { method:'POST' });
+    if(!res.ok){ const err = await res.json(); throw new Error(err.detail || 'Failed'); }
+    const data = await res.json();
+    toast(`Sample indexed: ${data.total_chunks} chunks from ${data.files_processed} file(s)`);
+    await refreshStats();
+  }catch(e){
+    toast('Error: ' + e.message);
+  }finally{
+    sampleBtn.disabled = false;
+    sampleBtn.textContent = 'Use bundled sample PDFs';
+  }
+});
+
+clearBtn.addEventListener('click', async () => {
+  if(!confirm('Clear the entire collection? This removes all indexed chunks.')) return;
+  try{
+    await fetch(`${API_BASE}/api/clear`, { method:'POST' });
+    toast('Collection cleared');
+    thread.innerHTML = '';
+    thread.style.display = 'none';
+    emptyState.style.display = 'flex';
+    await refreshStats();
+  }catch(e){ toast('Error clearing collection'); }
+});
+
+questionInput.addEventListener('input', () => {
+  questionInput.style.height = 'auto';
+  questionInput.style.height = Math.min(questionInput.scrollHeight, 120) + 'px';
+});
+questionInput.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); askQuestion(); }
+});
+sendBtn.addEventListener('click', askQuestion);
+
+function docLabel(type){
+  if(type === 'review') return 'Performance Review';
+  if(type === 'policy') return 'Policy Handbook';
+  return 'Other';
+}
+
+async function askQuestion(){
+  const q = questionInput.value.trim();
+  if(!q || sendBtn.disabled) return;
+
+  emptyState.style.display = 'none';
+  thread.style.display = 'flex';
+
+  const qBubble = document.createElement('div');
+  qBubble.className = 'msg-q';
+  qBubble.textContent = q;
+  thread.appendChild(qBubble);
+
+  const loadingWrap = document.createElement('div');
+  loadingWrap.className = 'msg-a';
+  loadingWrap.innerHTML = `<div class="answer-card"><div class="loading-row"><span class="spinner"></span> Consulting the cabinets…</div></div>`;
+  thread.appendChild(loadingWrap);
+  deskSurface.scrollTop = deskSurface.scrollHeight;
+
+  questionInput.value = '';
+  questionInput.style.height = 'auto';
+  sendBtn.disabled = true;
+
+  try{
+    const res = await fetch(`${API_BASE}/api/ask`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ question: q, top_k: 6 })
+    });
+    const data = await res.json();
+    renderAnswer(loadingWrap, data);
+  }catch(e){
+    loadingWrap.innerHTML = `<div class="answer-card"><div class="answer-body answer-refusal">Could not reach the backend. Confirm it's running on ${API_BASE}.</div></div>`;
+  }finally{
+    sendBtn.disabled = false;
+    deskSurface.scrollTop = deskSurface.scrollHeight;
+  }
+}
+
+function renderAnswer(container, data){
+  const covers = data.retrieved_doc_types || [];
+  const chips = covers.map(t => `<span class="cov-chip cov-${t}">${docLabel(t)}</span>`).join('');
+
+  const stamps = (data.sources || []).map(s => `
+    <div class="stamp ${s.doc_type}">
+      <div class="top"><span>${docLabel(s.doc_type)}</span><span>p.${s.page}</span></div>
+      <div style="font-size:10px;opacity:0.7;">${s.file_name}</div>
+      <div class="snippet">${escapeHtml(s.snippet)}</div>
+    </div>`).join('');
+
+  const isRefusal = /do not contain enough information|not been indexed/i.test(data.answer || '');
+
+  container.innerHTML = `
+    <div class="answer-card">
+      <div class="answer-body ${isRefusal ? 'answer-refusal' : ''}">${escapeHtml(data.answer || '')}</div>
+      ${ (data.sources && data.sources.length) ? `
+      <div class="sources-strip">
+        <div class="lbl">Sources consulted ${chips ? `<span class="doctype-coverage">${chips}</span>` : ''}</div>
+        <div class="stamps">${stamps}</div>
+      </div>` : '' }
+    </div>`;
+}
+
+function escapeHtml(str){
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+(async function init(){
+  await checkHealth();
+  await refreshStats();
+  setInterval(checkHealth, 8000);
+})();
+</script>
+</body>
+</html>
